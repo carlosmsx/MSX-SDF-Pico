@@ -95,6 +95,43 @@ fin_est:
 .wrap
 
 ; ---------------------------------------------------------------------------
+; sdf_busdir: /BUSDIR (contacto 10 del slot), en otro bloque PIO: en este no
+; queda lugar.
+;
+; Las maquinas con un buffer entre el Z80 y los slots no saben que cartucho
+; contesta una lectura de I/O: el que pone el dato tiene que bajar /BUSDIR
+; para que el buffer apunte al Z80. Baja en IN (00h) e IN (01h), junto con el
+; dato, y se suelta cuando /RD sube. En el acuse de una interrupcion /RD
+; queda en alto, asi que no baja.
+;
+; Colector abierto: el pin tiene el valor fijo en 0 y solo se maneja la
+; direccion. Hay maquinas que unen el /BUSDIR de los dos slots.
+;
+; set pins = /BUSDIR. jmp pin = /RD. Base de IN en GP8 (/IOSEL).
+;
+; El fin tambien se filtra, como en sdf_bus, pero con menos espera: tras un
+; IN, el Z80 baja /RD otra vez a los ~280 ns, y para entonces /BUSDIR tiene
+; que estar suelto.
+; ---------------------------------------------------------------------------
+.program sdf_busdir
+.wrap_target
+    wait 0 gpio 8 [15]  ; mismo filtro de pulsos que sdf_bus
+    jmp pin fin_dir     ; /RD alto: es un OUT, o un pulso fuera de una lectura
+    mov osr, pins
+    out x, 1            ; /IOSEL
+    jmp x-- fin_dir     ; ya subio: era un pulso, no un ciclo
+    set pindirs, 1      ; /BUSDIR a 0 mientras el cartucho pone el dato
+soltar:
+    wait 1 gpio 10 [15] ; /RD alto...
+    jmp pin libre       ; ...y sigue alto ~110 ns despues: termino la lectura
+    jmp soltar          ; era un pulso: la lectura sigue
+libre:
+    set pindirs, 0
+fin_dir:
+    wait 1 gpio 8
+.wrap
+
+; ---------------------------------------------------------------------------
 ; espia: diagnostico, en el otro bloque PIO. En cada bajada de /IOSEL toma 8
 ; fotos de GP0-GP10 (D0-D7, /IOSEL, A0, /RD) separadas por 33 ciclos
 ; (~220 ns a 150 MHz) y las empuja al RX FIFO, unido para que entren las 8.

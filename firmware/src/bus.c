@@ -44,6 +44,10 @@ static uint32_t rx_leido;       // indice de la proxima palabra a leer
 static PIO pio_espia = pio1;
 static uint sm_espia;           // solo con DIAGNOSTICO
 
+// /BUSDIR en PIO2: en PIO0 no queda lugar y PIO1 es del espia y del CYW43.
+static PIO pio_dir = pio2;
+static uint sm_dir, off_dir;
+
 void bus_init(void)
 {
     // Bus de datos: PIO, sin pulls (errata E9 del A2). Del lado B del '245
@@ -106,6 +110,29 @@ void bus_init(void)
 
     // Respuesta: de memoria al TX FIFO, de a un byte.
     dma_tx = dma_claim_unused_channel(true);
+
+    // /BUSDIR: colector abierto. El valor queda en 0 y la SM maneja solo la
+    // direccion. La entrada del pin no se usa: apagada, puede quedar al aire
+    // en una placa sin el cable.
+    if (SOLO_ESCUCHA)
+        gpio_init(PIN_BUSDIR);
+    else
+        pio_gpio_init(pio_dir, PIN_BUSDIR);
+    gpio_disable_pulls(PIN_BUSDIR);
+    gpio_set_input_enabled(PIN_BUSDIR, false);
+    gpio_set_slew_rate(PIN_BUSDIR, GPIO_SLEW_RATE_SLOW);
+    gpio_set_drive_strength(PIN_BUSDIR, GPIO_DRIVE_STRENGTH_8MA);
+
+    off_dir = pio_add_program(pio_dir, &sdf_busdir_program);
+    sm_dir = pio_claim_unused_sm(pio_dir, true);
+    c = sdf_busdir_program_get_default_config(off_dir);
+    sm_config_set_in_pin_base(&c, PIN_IOSEL);
+    sm_config_set_set_pins(&c, PIN_BUSDIR, 1);
+    sm_config_set_jmp_pin(&c, PIN_RD);
+    sm_config_set_out_shift(&c, true, false, 32);
+    pio_sm_init(pio_dir, sm_dir, off_dir, &c);
+    pio_sm_set_pins_with_mask(pio_dir, sm_dir, 0, 1u << PIN_BUSDIR);
+    pio_sm_set_consecutive_pindirs(pio_dir, sm_dir, PIN_BUSDIR, 1, false);
 
     if (!DIAGNOSTICO)
         return;
@@ -175,6 +202,8 @@ static void bus_dormir(void)
 {
     pio_set_sm_mask_enabled(pio, (1u << sm_bus) | (1u << sm_est), false);
     pio_sm_set_consecutive_pindirs(pio, sm_bus, PIN_D0, 8, false);
+    pio_sm_set_enabled(pio_dir, sm_dir, false);
+    pio_sm_set_consecutive_pindirs(pio_dir, sm_dir, PIN_BUSDIR, 1, false);
     dma_channel_abort(dma_tx);
 }
 
@@ -195,7 +224,10 @@ void bus_despertar(void)
     pio_sm_exec(pio, sm_est, pio_encode_jmp(off_est));
     pio_sm_exec(pio, sm_est, pio_encode_set(pio_y, 2));
     rx_leido = rx_escrito();    // lo que haya quedado en el anillo no vale
+    pio_sm_restart(pio_dir, sm_dir);
+    pio_sm_exec(pio_dir, sm_dir, pio_encode_jmp(off_dir));
     pio_enable_sm_mask_in_sync(pio, (1u << sm_bus) | (1u << sm_est));
+    pio_sm_set_enabled(pio_dir, sm_dir, true);
 }
 
 // true si /IOSEL se mantiene en bajo, sin ninguna subida, durante us.

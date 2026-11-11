@@ -25,3 +25,4 @@
 #define PIN_UART_RX     17  // UART0, ex PB1 (H1-6)
 #define PIN_SDA         20  // I2C0 (H1-8)
 #define PIN_SCL         21  // I2C0 (H1-9)
+#define PIN_BUSDIR      22  // /BUSDIR, al contacto 10 del slot: colector abierto

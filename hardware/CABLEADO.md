@@ -72,6 +72,7 @@ alimentación, el I2C y la UART.
 | RX (ex PB1) | U3-15 / H1-6 | GP17 (UART0 RX) | 22 |
 | SDA | U3-27 / H1-8 | GP20 (I2C0 SDA) | 26 |
 | SCL | U3-28 / H1-9 | GP21 (I2C0 SCL) | 27 |
+| `/BUSDIR` (opcional) | `CON1-10`, soldado al contacto | GP22 | 29 |
 | +5 V | U3-7 | VSYS, con diodo Schottky | 39 |
 | GND | U3-8, U3-22 | GND | 3, 8, 13, 18, 38 |
 
@@ -82,8 +83,30 @@ Cambiarlo obliga a cambiar `firmware/src/pins.h` y `firmware/src/bus.pio`.
 Las señales de la SD, el I2C y la UART están también en H1: es posible
 tomarlas de ahí en lugar de los pads de U3.
 
-Quedan libres GP18, GP19 y GP22 (pines 24, 25 y 29). GP26 a GP28 también están
+Quedan libres GP18 y GP19 (pines 24 y 25). GP26 a GP28 también están
 libres, pero son entradas analógicas y **no admiten 5 V**.
+
+## `/BUSDIR`
+
+Algunas máquinas tienen un buffer entre el Z80 y los slots. En una lectura de
+I/O no saben qué cartucho contesta: el que pone el dato tiene que bajar
+`/BUSDIR` (contacto 10 del slot) para que el buffer apunte al Z80. Sin esa
+señal el MSX lee FFh en los puertos 00h y 01h, aunque la ROM se vea.
+
+Desde el firmware 0.18, la Pico baja `/BUSDIR` por GP22 en cada `IN` de 00h y
+01h, junto con el dato, y lo suelta cuando `/RD` sube. La salida es de
+colector abierto: nunca pone un 1, así que no pelea con otro cartucho en las
+máquinas que unen el `/BUSDIR` de los dos slots.
+
+En la rev1 el contacto 10 no llega a ningún pad. El cable se suelda del pin 29
+de la Pico a la parte alta del contacto `CON1-10`, la que queda fuera del
+conector del MSX. Es el quinto contacto del lado de los pares, contando desde
+el 2.
+
+El cable es opcional. Sin él todo sigue como antes: en las máquinas sin buffer
+(la DPC-200, entre otras) el contacto 10 no está conectado a nada.
+
+> **Estado:** compila; sin probar en ninguna máquina.
 
 ## Alimentación
 
@@ -121,3 +144,4 @@ Con la Pico sin conectar al USB y el téster en continuidad:
 - [ ] Diodo entre U3-7 y el pin 39 de la Pico, con el cátodo del lado de la Pico
 - [ ] Sin continuidad entre U3-7 y el pin 36 de la Pico
 - [ ] Sin continuidad entre VCC y GND
+- [ ] Con el cable de `/BUSDIR`: pin 29 de la Pico con continuidad a `CON1-10` y sin continuidad con `CON1-8` ni `CON1-12`
